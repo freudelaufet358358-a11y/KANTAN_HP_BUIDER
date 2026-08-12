@@ -59,8 +59,12 @@ export const config = {
      * Everything except:
      *  - /api        (host-independent; resolves its own tenant when needed)
      *  - /_next      (framework assets)
-     *  - static files in /public
+     *  - static asset files
+     *
+     * The excluded extensions are listed explicitly rather than matching any
+     * extension: /sitemap.xml, /rss.xml and /robots.txt are per-tenant routes
+     * and must still be rewritten.
      */
-    '/((?!api/|_next/|.*\\.[a-zA-Z0-9]+$).*)',
+    '/((?!api/|_next/|favicon\\.ico$|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|m?js|woff2?|ttf|otf|eot|map)$).*)',
   ],
 };

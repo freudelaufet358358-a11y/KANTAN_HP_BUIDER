@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   // would silently fall back to the romaji-only path.
   outputFileTracingIncludes: {
     '/**': ['./node_modules/kuromoji/dict/**'],
+    // Read from disk at request time by the OG image renderer.
+    '/api/og': ['./src/lib/seo/fonts/**'],
   },
 
   images: {

@@ -1,0 +1,123 @@
+/*
+ * Public tenant styling.
+ *
+ * Separate from the dashboard's stylesheet: this is the reader's experience,
+ * driven by the per-site CSS custom properties that themeStyleVars() emits.
+ */
+
+.site-root {
+  font-family: var(--site-font);
+  --measure: var(--site-width);
+}
+
+.site-accent {
+  color: var(--site-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .site-root {
+    --site-accent: var(--site-accent-dark);
+  }
+}
+
+/* Rendered post body. Styles the HTML that generateHTML() produces, which
+   carries no classes of its own. */
+.site-prose {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.site-prose > * + * {
+  margin-top: 1.25em;
+}
+
+.site-prose h2 {
+  margin-top: 2.5em;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.site-prose h3 {
+  margin-top: 2em;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.site-prose h4 {
+  margin-top: 1.75em;
+  font-weight: 700;
+}
+
+.site-prose a {
+  color: var(--site-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.site-prose strong {
+  font-weight: 700;
+}
+
+.site-prose ul,
+.site-prose ol {
+  padding-left: 1.5em;
+}
+
+.site-prose ul {
+  list-style: disc;
+}
+
+.site-prose ol {
+  list-style: decimal;
+}
+
+.site-prose li + li {
+  margin-top: 0.4em;
+}
+
+.site-prose blockquote {
+  border-left: 3px solid var(--site-accent);
+  padding-left: 1em;
+  color: var(--text-muted);
+}
+
+.site-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+
+.site-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin-block: 2.5em;
+}
+
+.site-prose code {
+  background: var(--surface-muted);
+  border-radius: 0.25rem;
+  padding: 0.15em 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.site-prose pre {
+  background: var(--surface-muted);
+  border-radius: 0.5rem;
+  padding: 1em;
+  overflow-x: auto;
+}
+
+.site-prose pre code {
+  background: none;
+  padding: 0;
+}
+
+.site-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
