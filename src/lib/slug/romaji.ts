@@ -171,7 +171,6 @@ const ASCII_WORD = /^[A-Za-z0-9]+$/;
 
 /** True for text containing no Japanese script, which needs no tokenizer. */
 export function isPlainAscii(input: string): boolean {
-  // eslint-disable-next-line no-control-regex
   return /^[\x00-\x7F]*$/.test(input);
 }
 
