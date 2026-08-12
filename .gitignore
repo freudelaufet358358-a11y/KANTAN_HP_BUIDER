@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+.env
+.env.local
+.env.*.local
+!.env.example
+
+.DS_Store
+*.log
+npm-debug.log*
+coverage/
+.vitest/
+
+# Runtime data mounted by docker-compose
+infra/data/
+infra/cloudflared/credentials.json
+
+# kuromoji dictionary is copied here at build time
+public/dict/

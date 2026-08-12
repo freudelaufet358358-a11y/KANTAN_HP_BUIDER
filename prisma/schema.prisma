@@ -1,0 +1,351 @@
+// KANTAN HP BUILDER — data model
+//
+// Multi-tenant blog/homepage platform. Every Site is reachable at
+// <slug>.ROOT_DOMAIN, and optionally at its own CustomDomain.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Auth.js models
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  role          UserRole  @default(USER)
+
+  // Suspended users can sign in but their sites stop being served.
+  suspendedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  sites    Site[]
+  posts    Post[]
+  media    Media[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy
+// ---------------------------------------------------------------------------
+
+enum SiteStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum SitePlan {
+  FREE
+  PRO
+}
+
+model Site {
+  id      String @id @default(cuid())
+  ownerId String
+
+  /// The "〇〇〇〇" in 〇〇〇〇.ROOT_DOMAIN. Exactly one DNS level — validated
+  /// in src/lib/slug so it stays inside Cloudflare Universal SSL's coverage.
+  slug String @unique
+
+  name        String
+  description String? @db.Text
+
+  themeId     String @default("minimal")
+  /// Theme knobs (accent colour, font pair, layout density). Shape defined by
+  /// ThemeConfigSchema in src/lib/themes/config.ts.
+  themeConfig Json   @default("{}")
+
+  logoUrl    String?
+  faviconUrl String?
+
+  status SiteStatus @default(ACTIVE)
+  plan   SitePlan   @default(FREE)
+
+  // SEO / analytics settings
+  gaMeasurementId    String?
+  searchConsoleToken String?
+  /// When false the public site emits noindex. Defaults on for new sites.
+  indexable          Boolean @default(true)
+
+  // Denormalised counters, kept current so quota checks stay a single read.
+  postCount   Int @default(0)
+  storageUsed BigInt @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  posts         Post[]
+  pages         Page[]
+  tags          Tag[]
+  media         Media[]
+  navItems      NavItem[]
+  customDomains CustomDomain[]
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+enum SslStatus {
+  PENDING
+  ACTIVE
+  FAILED
+}
+
+model CustomDomain {
+  id     String @id @default(cuid())
+  siteId String
+
+  hostname String @unique
+
+  /// Random token the user publishes as a TXT record to prove ownership.
+  verifyToken String
+  verifiedAt  DateTime?
+
+  /// Cloudflare for SaaS custom hostname id, when that provider is enabled.
+  cfHostnameId String?
+  sslStatus    SslStatus @default(PENDING)
+  lastError    String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId])
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+enum ContentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+}
+
+model Post {
+  id       String @id @default(cuid())
+  siteId   String
+  authorId String
+
+  slug    String
+  title   String
+  excerpt String? @db.Text
+
+  coverImageUrl String?
+
+  /// Tiptap/ProseMirror document. Source of truth for editing.
+  contentJson Json    @default("{}")
+  /// Rendered HTML, regenerated on every save so public rendering stays cheap.
+  contentHtml String  @default("") @db.Text
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  scheduledAt DateTime?
+
+  /// Per-post SEO overrides. Shape defined by SeoSchema in src/lib/seo/schema.ts.
+  seo Json @default("{}")
+
+  /// Token that unlocks the draft preview URL, rotated when the author revokes it.
+  previewToken String @default(cuid())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site      Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  author    User           @relation(fields: [authorId], references: [id])
+  revisions PostRevision[]
+  tags      PostTag[]
+
+  @@unique([siteId, slug])
+  // Drives the public post list: newest published posts for one site.
+  @@index([siteId, status, publishedAt(sort: Desc)])
+  // Drives the dashboard list: most recently edited first.
+  @@index([siteId, updatedAt(sort: Desc)])
+  @@index([status, scheduledAt])
+}
+
+/// Autosave history. Written on a debounce while the author types, so an
+/// interrupted session never loses work.
+model PostRevision {
+  id     String @id @default(cuid())
+  postId String
+
+  title       String
+  contentJson Json
+
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt(sort: Desc)])
+}
+
+model Page {
+  id     String @id @default(cuid())
+  siteId String
+
+  slug  String
+  title String
+
+  contentJson Json   @default("{}")
+  contentHtml String @default("") @db.Text
+
+  status ContentStatus @default(DRAFT)
+  /// Exactly one page per site may be the home page; enforced in application code.
+  isHome Boolean       @default(false)
+
+  seo Json @default("{}")
+
+  previewToken String @default(cuid())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, slug])
+  @@index([siteId, status])
+}
+
+model Tag {
+  id     String @id @default(cuid())
+  siteId String
+
+  name String
+  slug String
+
+  site  Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  posts PostTag[]
+
+  @@unique([siteId, slug])
+  @@index([siteId])
+}
+
+model PostTag {
+  postId String
+  tagId  String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+}
+
+model NavItem {
+  id     String @id @default(cuid())
+  siteId String
+
+  label String
+  href  String
+  order Int    @default(0)
+
+  parentId String?
+  parent   NavItem?  @relation("NavItemChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children NavItem[] @relation("NavItemChildren")
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, order])
+  @@index([parentId])
+}
+
+model Media {
+  id       String @id @default(cuid())
+  siteId   String
+  uploadedById String
+
+  /// Object key in the S3-compatible bucket.
+  key String @unique
+  url String
+
+  mime   String
+  size   Int
+  width  Int?
+  height Int?
+  alt    String?
+
+  createdAt DateTime @default(now())
+
+  site       Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([siteId, createdAt(sort: Desc)])
+  @@index([uploadedById])
+}
+
+// ---------------------------------------------------------------------------
+// Operations
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id String @id @default(cuid())
+
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String
+  meta       Json    @default("{}")
+
+  createdAt DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}

@@ -1,0 +1,37 @@
+# Caddy sits between cloudflared and the Next.js app.
+#
+# TLS is terminated by Cloudflare at the edge, so Caddy speaks plain HTTP on
+# :80 here — never expose this port outside the Docker network.
+
+{
+	auto_https off
+	admin off
+	servers {
+		# cloudflared is the only client; trust its forwarded client IP so the
+		# app sees real visitor addresses for rate limiting.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# Media is served straight from MinIO so image requests never touch Node.
+	handle_path /media/* {
+		rewrite * /{env.S3_BUCKET}{uri}
+		reverse_proxy minio:9000
+		header Cache-Control "public, max-age=31536000, immutable"
+	}
+
+	handle {
+		reverse_proxy app:3000 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

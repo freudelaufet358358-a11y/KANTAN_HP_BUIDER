@@ -1,0 +1,34 @@
+# Locally-managed Cloudflare Tunnel configuration.
+#
+# Only needed if you prefer config files over the Zero Trust dashboard. With a
+# dashboard-managed tunnel you set TUNNEL_TOKEN in .env instead and configure
+# the same hostnames under Networks > Tunnels > Public Hostnames.
+#
+# Setup:
+#   cloudflared tunnel login
+#   cloudflared tunnel create kantan
+#   cloudflared tunnel route dns kantan example.com
+#   cloudflared tunnel route dns kantan app.example.com
+#   cloudflared tunnel route dns kantan '*.example.com'
+#
+# The wildcard entry is what makes every <slug>.example.com resolve with no
+# per-site DNS work. cloudflared supports a leading wildcard only — a pattern
+# like foo.*.example.com is rejected, and Cloudflare's free Universal SSL
+# covers just one subdomain level, which is why site slugs may not contain dots.
+
+tunnel: kantan
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  - hostname: example.com
+    service: http://caddy:80
+
+  - hostname: app.example.com
+    service: http://caddy:80
+
+  # Every tenant site. Must be listed after the specific hostnames above.
+  - hostname: '*.example.com'
+    service: http://caddy:80
+
+  # Required catch-all.
+  - service: http_status:404
